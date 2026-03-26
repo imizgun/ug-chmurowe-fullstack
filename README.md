@@ -2,6 +2,26 @@
 
 Aplikacja webowa składająca się z frontendu React oraz backendu Node.js/Express, uruchomiona w kontenerach Docker z Nginx jako serwerem i reverse proxy.
 
+## Szybki start
+
+```bash
+make        # uruchamia całe środowisko od zera
+make stop   # zatrzymuje i usuwa kontenery
+make clean  # stop + usuwa sieć i rejestr
+```
+
+Poszczególne kroki można też uruchamiać osobno:
+
+```bash
+make registry      # uruchom lokalny rejestr obrazów
+make build         # zbuduj obrazy
+make tag           # otaguj obrazy
+make push          # wypchnij do rejestru
+make clean-images  # usuń lokalne kopie obrazów
+make pull          # pobierz obrazy z rejestru
+make run           # uruchom kontenery
+```
+
 ## Struktura projektu
 
 ```
@@ -23,7 +43,7 @@ fullstack-app/
 │   ├── package.json
 │   ├── nginx.conf
 │   └── Dockerfile
-├── docker-compose.yml
+├── Makefile
 └── README.md
 ```
 
@@ -108,12 +128,6 @@ docker run -d --name product-frontend \
 ```
 
 Aplikacja dostępna pod adresem: http://localhost
-
-### Uruchomienie przez Docker Compose
-
-```bash
-docker compose up -d
-```
 
 ## Weryfikacja działania
 
