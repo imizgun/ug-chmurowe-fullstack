@@ -5,7 +5,7 @@ const { v4: uuidv4 } = require('uuid');
 const app = express();
 const PORT = 3001;
 
-const INSTANCE_ID = process.env.HOSTNAME || uuidv4();
+const INSTANCE_ID = process.env.INSTANCE_ID || process.env.HOSTNAME || uuidv4();
 
 let items = [
   { id: uuidv4(), name: 'ABOBA 1', price: 10 },
