@@ -1,10 +1,12 @@
-REGISTRY   = localhost:5000
-BACKEND    = $(REGISTRY)/product-backend
-FRONTEND   = $(REGISTRY)/product-frontend
-NETWORK    = product-net
+REGISTRY        = localhost:5000
+BACKEND         = $(REGISTRY)/product-backend
+FRONTEND        = $(REGISTRY)/product-frontend
+NETWORK         = product-net
+BUILDX_BUILDER  = multiarch
 
 .PHONY: all registry build tag push clean-images pull run stop clean \
-        build-v2 tag-v2 push-v2 clean-images-v2 pull-v2 run-v2 stop-v2 all-v2
+        build-v2 tag-v2 push-v2 clean-images-v2 pull-v2 run-v2 stop-v2 all-v2 \
+        all-v3 buildx-setup buildx-build buildx-inspect run-v3 stop-v3
 
 # --- v1 ---
 
@@ -46,7 +48,7 @@ run:
 		$(BACKEND):latest
 	docker run -d --name product-frontend \
 		--network $(NETWORK) \
-		-p 80:80 \
+		-p 80:8080 \
 		$(FRONTEND):latest
 
 stop:
@@ -95,9 +97,58 @@ run-v2:
 		$(BACKEND):latest
 	docker run -d --name product-frontend \
 		--network $(NETWORK) \
-		-p 80:80 \
+		-p 80:8080 \
 		$(FRONTEND):v2
 
 stop-v2:
 	docker stop product-frontend api-a api-b 2>/dev/null || true
 	docker rm product-frontend api-a api-b 2>/dev/null || true
+
+# --- v3: multi-platform buildx ---
+
+all-v3: registry buildx-setup buildx-build buildx-inspect
+
+buildx-setup:
+	docker buildx create --name $(BUILDX_BUILDER) \
+		--driver docker-container \
+		--driver-opt network=host \
+		--config buildkitd.toml \
+		--use 2>/dev/null || docker buildx use $(BUILDX_BUILDER)
+	docker buildx inspect --bootstrap
+
+buildx-build:
+	docker buildx build \
+		--platform linux/amd64,linux/arm64 \
+		--tag $(BACKEND):v3 \
+		--tag $(BACKEND):latest \
+		--push \
+		./backend
+		
+	docker buildx build \
+		--platform linux/amd64,linux/arm64 \
+		--tag $(FRONTEND):v3 \
+		--tag $(FRONTEND):latest \
+		--push \
+		./frontend
+
+buildx-inspect:
+	docker buildx imagetools inspect $(BACKEND):v3
+	docker buildx imagetools inspect $(FRONTEND):v3
+
+run-v3:
+	docker network create $(NETWORK) 2>/dev/null || true
+	docker run -d --name product-backend \
+		--network $(NETWORK) \
+		--network-alias backend \
+		--network-alias api-a \
+		--network-alias api-b \
+		$(BACKEND):v3
+		
+	docker run -d --name product-frontend \
+		--network $(NETWORK) \
+		-p 80:8080 \
+		$(FRONTEND):v3
+
+stop-v3:
+	docker stop product-frontend product-backend 2>/dev/null || true
+	docker rm product-frontend product-backend 2>/dev/null || true

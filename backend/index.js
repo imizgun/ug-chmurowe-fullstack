@@ -6,6 +6,8 @@ const app = express();
 const PORT = 3001;
 
 const INSTANCE_ID = process.env.INSTANCE_ID || process.env.HOSTNAME || uuidv4();
+const startTime = Date.now();
+let requestCount = 0;
 
 let items = [
   { id: uuidv4(), name: 'ABOBA 1', price: 10 },
@@ -15,6 +17,15 @@ let items = [
 
 app.use(cors());
 app.use(express.json());
+
+app.use((req, res, next) => {
+  if (req.path !== '/health') requestCount++;
+  next();
+});
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', uptime: Math.floor((Date.now() - startTime) / 1000) });
+});
 
 app.get('/items', (req, res) => {
   res.json(items);
@@ -31,7 +42,13 @@ app.post('/items', (req, res) => {
 });
 
 app.get('/stats', (req, res) => {
-  res.json({ total: items.length, instance: INSTANCE_ID });
+  res.json({
+    total: items.length,
+    instance: INSTANCE_ID,
+    uptime: Math.floor((Date.now() - startTime) / 1000),
+    serverTime: new Date().toISOString(),
+    requestCount,
+  });
 });
 
 app.listen(PORT, () => {
