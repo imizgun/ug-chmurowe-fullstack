@@ -3,10 +3,13 @@ BACKEND         = $(REGISTRY)/product-backend
 FRONTEND        = $(REGISTRY)/product-frontend
 NETWORK         = product-net
 BUILDX_BUILDER  = multiarch
+BUILD_DATE      = $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
 .PHONY: all registry build tag push clean-images pull run stop clean \
         build-v2 tag-v2 push-v2 clean-images-v2 pull-v2 run-v2 stop-v2 all-v2 \
-        all-v3 buildx-setup buildx-build buildx-inspect run-v3 stop-v3
+        all-v3 buildx-setup buildx-build buildx-inspect run-v3 stop-v3 \
+        all-v4 buildx-build-v4 buildx-inspect-v4 inspect-labels run-v4 stop-v4 \
+        context-size-demo
 
 # --- v1 ---
 
@@ -150,5 +153,84 @@ run-v3:
 		$(FRONTEND):v3
 
 stop-v3:
+	docker stop product-frontend product-backend 2>/dev/null || true
+	docker rm product-frontend product-backend 2>/dev/null || true
+
+# --- v4: tests + OCI labels + .dockerignore ---
+
+all-v4: registry buildx-setup buildx-build-v4 buildx-inspect-v4
+
+buildx-build-v4:
+	docker buildx build \
+		--platform linux/amd64,linux/arm64 \
+		--build-arg BUILD_DATE=$(BUILD_DATE) \
+		--build-arg VERSION=v4 \
+		--build-arg NODE_ENV=production \
+		--tag $(BACKEND):v4 \
+		--tag $(BACKEND):latest \
+		--push \
+		./backend
+		
+	docker buildx build \
+		--platform linux/amd64,linux/arm64 \
+		--build-arg BUILD_DATE=$(BUILD_DATE) \
+		--build-arg VERSION=v4 \
+		--build-arg NODE_ENV=production \
+		--tag $(FRONTEND):v4 \
+		--tag $(FRONTEND):latest \
+		--push \
+		./frontend
+
+buildx-inspect-v4:
+	docker buildx imagetools inspect $(BACKEND):v4
+	docker buildx imagetools inspect $(FRONTEND):v4
+
+inspect-labels:
+	docker build \
+		--build-arg BUILD_DATE=$(BUILD_DATE) \
+		--build-arg VERSION=v4 \
+		--build-arg NODE_ENV=production \
+		--tag product-backend:v4-local \
+		./backend
+		
+	docker build \
+		--build-arg BUILD_DATE=$(BUILD_DATE) \
+		--build-arg VERSION=v4 \
+		--build-arg NODE_ENV=production \
+		--tag product-frontend:v4-local \
+		./frontend
+	@echo "\n--- Backend labels ---"
+	docker inspect product-backend:v4-local --format='{{json .Config.Labels}}' | python3 -m json.tool
+	
+	@echo "\n--- Frontend labels ---"
+	docker inspect product-frontend:v4-local --format='{{json .Config.Labels}}' | python3 -m json.tool
+
+context-size-demo:
+	@echo "=== WITH .dockerignore ==="
+	docker build --no-cache -t context-test-with ./backend 2>&1 | grep "load build context\|transferring"
+	
+	@echo "\n=== WITHOUT .dockerignore (rename to disable) ==="
+	mv ./backend/.dockerignore ./backend/.dockerignore.bak
+	
+	docker build --no-cache -t context-test-without ./backend 2>&1 | grep "load build context\|transferring"
+	mv ./backend/.dockerignore.bak ./backend/.dockerignore
+	docker rmi context-test-with context-test-without 2>/dev/null || true
+
+run-v4:
+	docker network create $(NETWORK) 2>/dev/null || true
+	
+	docker run -d --name product-backend \
+		--network $(NETWORK) \
+		--network-alias backend \
+		--network-alias api-a \
+		--network-alias api-b \
+		$(BACKEND):v4
+		
+	docker run -d --name product-frontend \
+		--network $(NETWORK) \
+		-p 80:8080 \
+		$(FRONTEND):v4
+
+stop-v4:
 	docker stop product-frontend product-backend 2>/dev/null || true
 	docker rm product-frontend product-backend 2>/dev/null || true

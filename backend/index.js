@@ -51,6 +51,10 @@ app.get('/stats', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Backend running on port ${PORT}, instance: ${INSTANCE_ID}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Backend running on port ${PORT}, instance: ${INSTANCE_ID}`);
+  });
+}
+
+module.exports = app;
