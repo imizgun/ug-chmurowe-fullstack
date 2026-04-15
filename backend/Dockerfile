@@ -24,11 +24,12 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY index.js ./
 COPY package*.json ./
+RUN mkdir -p /app/logs && chown node:node /app/logs
 LABEL org.opencontainers.image.created=$BUILD_DATE \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.title="product-backend"
-EXPOSE 3001
+EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://127.0.0.1:3001/health || exit 1
+    CMD wget -qO- http://127.0.0.1:${PORT:-3000}/health || exit 1
 USER node
 CMD ["node", "index.js"]
