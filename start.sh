@@ -51,6 +51,6 @@ docker run -d \
   --name product-frontend \
   --network "${NETWORK}" \
   -p 80:8080 \
-  -v "${SCRIPT_DIR}/frontend/nginx.conf:/etc/nginx/nginx.conf:ro" \
+  -v "${SCRIPT_DIR}/frontend/nginx.conf":/etc/nginx/nginx.conf:ro \
   --tmpfs /tmp:size=64m \
   "${FRONTEND_IMAGE}"

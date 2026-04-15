@@ -336,7 +336,7 @@ run-v5: volumes-v5
 	docker run -d --name product-frontend \
 		--network $(NETWORK) \
 		-p 80:8080 \
-		-v $(CURDIR)/frontend/nginx.conf:/etc/nginx/nginx.conf:ro \
+		-v "$(CURDIR)/frontend/nginx.conf:/etc/nginx/nginx.conf:ro" \
 		--tmpfs /tmp:size=64m \
 		$(FRONTEND):v5
 
