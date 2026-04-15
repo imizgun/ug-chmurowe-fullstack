@@ -37,6 +37,7 @@ POSTGRES_MAC    = 02:42:ac:16:00:14
         all-v4 buildx-build-v4 buildx-inspect-v4 inspect-labels run-v4 stop-v4 \
         context-size-demo \
         all-v5 buildx-build-v5 buildx-inspect-v5 volumes-v5 run-v5 stop-v5 clean-v5 \
+        run-dev-v5 stop-dev-v5 backup-v5 restore-v5 inspect-volumes-v5 \
         all-v6 build-v6 push-v6 networks-v6 run-v6 stop-v6 clean-v6 \
         inspect-v6 dns-demo-v6 host-demo-v6 none-demo-v6
 
@@ -347,6 +348,26 @@ stop-v5:
 clean-v5: stop-v5
 	docker volume rm $(PG_VOLUME) $(BACKEND_LOGS) 2>/dev/null || true
 	docker network rm $(NETWORK) 2>/dev/null || true
+
+# Backend w trybie deweloperskim: bind mount kodu + nodemon (bez docker build)
+run-dev-v5:
+	bash run_dev.sh
+
+stop-dev-v5:
+	docker stop product-backend-dev 2>/dev/null || true
+	docker rm   product-backend-dev 2>/dev/null || true
+
+# Backup named volume pg-data z sygnaturą czasową
+backup-v5:
+	bash backup.sh
+
+# Przywróć z archiwum: make restore-v5 BACKUP=backup_pg_20240101_120000.tar.gz
+restore-v5:
+	bash restore.sh $(BACKUP)
+
+# Wyświetl lokalizację, rozmiar i kontenery dla każdego named volume
+inspect-volumes-v5:
+	bash inspect_volumes.sh
 
 # ─────────────────────────────────────────────────────────────────────────────
 # v6: three isolated network segments + nginx reverse-proxy + worker
