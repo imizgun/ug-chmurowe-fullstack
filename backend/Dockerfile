@@ -1,35 +1,20 @@
-# Global build arguments
-ARG BUILD_DATE
-ARG VERSION
-ARG NODE_ENV=production
-
-# Stage 1: deps — install only production dependencies
-FROM node:18-alpine AS deps
+# Stage 1: builder — все зависимости (включая devDeps) + тесты
+FROM node:18-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --production
-
-# Stage 2: test — install devDependencies on top and run tests
-FROM deps AS test
-RUN npm install
+RUN npm ci
 COPY . .
 RUN npm test
 
-# Stage 3: production — minimal final image, copied only from deps (no devDeps, no test files)
-FROM node:18-alpine AS production
-ARG BUILD_DATE
-ARG VERSION
-ARG NODE_ENV=production
+# Stage 2: runner — только production артефакты, без devDeps и npm-кэша
+FROM node:18-alpine AS runner
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY index.js ./
 COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=builder /app/index.js ./
 RUN mkdir -p /app/logs && chown node:node /app/logs
-LABEL org.opencontainers.image.created=$BUILD_DATE \
-      org.opencontainers.image.version=$VERSION \
-      org.opencontainers.image.title="product-backend"
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://127.0.0.1:${PORT:-3000}/health || exit 1
+    CMD wget -qO- http://127.0.0.1:${BACKEND_PORT:-3000}/health || exit 1
 USER node
 CMD ["node", "index.js"]

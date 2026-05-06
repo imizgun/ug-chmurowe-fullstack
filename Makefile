@@ -13,23 +13,23 @@ APP_NET         = app-net
 DB_NET          = db-net
 
 # Static IP assignments
-NGINX_IP        = 172.20.0.2
-B1_PROXY_IP     = 172.20.0.10
-B2_PROXY_IP     = 172.20.0.11
-WORKER_APP_IP   = 172.21.0.10
-REDIS_IP        = 172.21.0.20
-POSTGRES_IP     = 172.22.0.20
-B1_DB_IP        = 172.22.0.10
-B2_DB_IP        = 172.22.0.11
-WORKER_DB_IP    = 172.22.0.30
+NGINX_IP        = 172.30.0.2
+B1_PROXY_IP     = 172.30.0.10
+B2_PROXY_IP     = 172.30.0.11
+WORKER_APP_IP   = 172.31.0.10
+REDIS_IP        = 172.31.0.20
+POSTGRES_IP     = 172.32.0.20
+B1_DB_IP        = 172.32.0.10
+B2_DB_IP        = 172.32.0.11
+WORKER_DB_IP    = 172.32.0.30
 
 # Custom MAC addresses (locally-administered, unicast: 02:xx:xx:xx:xx:xx)
-NGINX_MAC       = 02:42:ac:14:00:02
-B1_MAC          = 02:42:ac:14:00:0a
-B2_MAC          = 02:42:ac:14:00:0b
-WORKER_MAC      = 02:42:ac:15:00:0a
-REDIS_MAC       = 02:42:ac:15:00:14
-POSTGRES_MAC    = 02:42:ac:16:00:14
+NGINX_MAC       = 02:42:ac:1e:00:02
+B1_MAC          = 02:42:ac:1e:00:0a
+B2_MAC          = 02:42:ac:1e:00:0b
+WORKER_MAC      = 02:42:ac:1f:00:0a
+REDIS_MAC       = 02:42:ac:1f:00:14
+POSTGRES_MAC    = 02:42:ac:20:00:14
 
 .PHONY: all registry build tag push clean-images pull run stop clean \
         build-v2 tag-v2 push-v2 clean-images-v2 pull-v2 run-v2 stop-v2 all-v2 \
@@ -39,7 +39,7 @@ POSTGRES_MAC    = 02:42:ac:16:00:14
         all-v5 buildx-build-v5 buildx-inspect-v5 volumes-v5 run-v5 stop-v5 clean-v5 \
         run-dev-v5 stop-dev-v5 backup-v5 restore-v5 inspect-volumes-v5 \
         all-v6 build-v6 push-v6 networks-v6 run-v6 stop-v6 clean-v6 \
-        inspect-v6 dns-demo-v6 host-demo-v6 none-demo-v6
+        inspect-v6 dns-demo-v6 host-demo-v6 none-demo-v6 lb-demo-v6
 
 # --- v1 ---
 
@@ -399,40 +399,49 @@ push-v6:
 	docker push $(WORKER_IMG):v6
 
 networks-v6:
+	docker network rm $(PROXY_NET) $(APP_NET) $(DB_NET) 2>/dev/null || true
 	docker network create \
-		--driver bridge --subnet 172.20.0.0/24 --gateway 172.20.0.1 \
-		$(PROXY_NET) 2>/dev/null || true
+		--driver bridge --subnet 172.30.0.0/24 --gateway 172.30.0.1 \
+		$(PROXY_NET)
 	docker network create \
-		--driver bridge --subnet 172.21.0.0/24 --gateway 172.21.0.1 \
-		$(APP_NET) 2>/dev/null || true
+		--driver bridge --subnet 172.31.0.0/24 --gateway 172.31.0.1 \
+		$(APP_NET)
 	docker network create \
-		--driver bridge --subnet 172.22.0.0/24 --gateway 172.22.0.1 \
-		$(DB_NET) 2>/dev/null || true
+		--driver bridge --subnet 172.32.0.0/24 --gateway 172.32.0.1 \
+		$(DB_NET)
 
-run-v6:
+run-v6: stop-v6 networks-v6
 	docker run -d --name postgres \
 		--network $(DB_NET) --ip $(POSTGRES_IP) --mac-address $(POSTGRES_MAC) \
 		-e POSTGRES_USER=worker -e POSTGRES_PASSWORD=worker123 -e POSTGRES_DB=tasks \
 		postgres:15-alpine
+		
 	docker run -d --name redis \
 		--network $(APP_NET) --ip $(REDIS_IP) --mac-address $(REDIS_MAC) \
 		redis:7-alpine
+		
 	docker run -d --name backend_1 \
 		--network $(PROXY_NET) --ip $(B1_PROXY_IP) --mac-address $(B1_MAC) \
 		-e PORT=3000 -e INSTANCE_ID=backend_1 \
 		$(BACKEND):v6
+		
 	docker network connect --ip $(B1_DB_IP) $(DB_NET) backend_1
+	
 	docker run -d --name backend_2 \
 		--network $(PROXY_NET) --ip $(B2_PROXY_IP) --mac-address $(B2_MAC) \
 		-e PORT=3001 -e INSTANCE_ID=backend_2 \
 		$(BACKEND):v6
+		
 	docker network connect --ip $(B2_DB_IP) $(DB_NET) backend_2
+	
 	docker run -d --name worker \
 		--network $(APP_NET) --ip $(WORKER_APP_IP) --mac-address $(WORKER_MAC) \
 		-e REDIS_URL=redis://redis:6379 \
 		-e DATABASE_URL=postgresql://worker:worker123@postgres:5432/tasks \
 		$(WORKER_IMG):v6
+		
 	docker network connect --ip $(WORKER_DB_IP) $(DB_NET) worker
+	
 	docker run -d --name nginx-proxy \
 		--network $(PROXY_NET) --ip $(NGINX_IP) --mac-address $(NGINX_MAC) \
 		-p 80:80 \
@@ -440,7 +449,7 @@ run-v6:
 
 stop-v6:
 	docker stop nginx-proxy backend_1 backend_2 worker redis postgres 2>/dev/null || true
-	docker rm   nginx-proxy backend_1 backend_2 worker redis postgres 2>/dev/null || true
+	docker rm ginx-proxy backend_1 backend_2 worker redis postgres 2>/dev/null || true
 
 clean-v6: stop-v6
 	docker network rm $(PROXY_NET) $(APP_NET) $(DB_NET) 2>/dev/null || true
@@ -457,7 +466,7 @@ dns-demo-v6:
 	-docker rm -f dns_a dns_b 2>/dev/null; true
 	docker run -d --name dns_a alpine sleep 60
 	docker run -d --name dns_b alpine sleep 60
-	@echo "--- ping po nazwie (oczekiwany BŁĄD — default bridge) ---"
+	@echo "--- ping po nazwie (oczekiwany błąd — default bridge) ---"
 	-docker exec dns_a ping -c2 dns_b 2>&1 || \
 		echo ">>> Brak DNS w sieci domyślnej"
 	@B_IP=$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dns_b); \
@@ -473,10 +482,14 @@ dns-demo-v6:
 	docker network rm dns-test-net
 
 host-demo-v6:
-	@echo "=== --network host ==="
-	ip -brief addr show
-	docker run --rm --network host alpine ip -brief addr show
+	@echo "=== --network host: kontener współdzieli stos sieciowy hosta ==="
+	@echo "--- interfejsy hosta ---"
+	ip addr show | grep -E "^[0-9]+:|inet "
+	@echo "--- te same interfejsy widoczne wewnątrz kontenera ---"
+	docker run --rm --network host alpine ip addr show | grep -E "^[0-9]+:|inet "
+	@echo "--- porty nasłuchujące na hoście widoczne z kontenera (ss -tlnp) ---"
+	docker run --rm --network host alpine sh -c "apk add -q iproute2 ss 2>/dev/null || true; ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null || echo 'brak narzędzia ss/netstat w obrazie'"
 
 none-demo-v6:
-	@echo "=== --network none ==="
-	docker run --rm --network none alpine ip -brief addr show
+	@echo "=== --network none: kontener całkowicie odizolowany od sieci ==="
+	docker run --rm --network none alpine ip addr show | grep -E "^[0-9]+:|inet "

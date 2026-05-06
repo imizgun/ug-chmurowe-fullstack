@@ -1,0 +1,146 @@
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER_FILE: /run/secrets/db_user
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_user
+      - db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - db-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $(cat /run/secrets/db_user)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend_1:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      BACKEND_PORT: ${BACKEND_PORT_1}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: postgres
+      REDIS_URL: ${REDIS_URL}
+      INSTANCE_ID: backend_1
+    secrets:
+      - db_user
+      - db_password
+    configs:
+      - source: app_config
+        target: /app/app.config.json
+    networks:
+      - proxy-net
+      - app-net
+      - db-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  backend_2:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      BACKEND_PORT: ${BACKEND_PORT_2}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: postgres
+      REDIS_URL: ${REDIS_URL}
+      INSTANCE_ID: backend_2
+    secrets:
+      - db_user
+      - db_password
+    configs:
+      - source: app_config
+        target: /app/app.config.json
+    networks:
+      - proxy-net
+      - app-net
+      - db-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: postgres
+      REDIS_URL: ${REDIS_URL}
+    secrets:
+      - db_user
+      - db_password
+    networks:
+      - app-net
+      - db-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+        
+  nginx:
+    image: nginx:1.25-alpine
+    ports:
+      - "80:80"
+    configs:
+      - source: nginx_conf
+        target: /etc/nginx/nginx.conf
+    networks:
+      - proxy-net
+    depends_on:
+      - backend_1
+      - backend_2
+
+  adminer:
+    image: adminer
+    ports:
+      - "8080:8080"
+    networks:
+      - db-net
+    
+volumes:
+  postgres-data:
+  redis-data:
+
+networks:
+  proxy-net:
+  app-net:
+  db-net:
+
+secrets:
+  db_user:
+    file: ./secrets/db_user.txt
+  db_password:
+    file: ./secrets/db_password.txt
+
+configs:
+  nginx_conf:
+    file: ./nginx-proxy/nginx.conf
+  app_config:
+    file: ./backend/app.config.json

@@ -1,13 +1,13 @@
 const express = require('express');
-const cors    = require('cors');
+const cors = require('cors');
 const { v4: uuidv4 } = require('uuid');
-const { Pool }        = require('pg');
+const { Pool } = require('pg');
 const { createClient } = require('redis');
-const fs   = require('fs');
+const fs = require('fs');
 const path = require('path');
 
 const app         = express();
-const PORT        = parseInt(process.env.PORT || '3000', 10);
+const PORT        = parseInt(process.env.BACKEND_PORT || process.env.PORT || '3000', 10);
 const INSTANCE_ID = process.env.INSTANCE_ID || process.env.HOSTNAME || uuidv4();
 const STATS_TTL   = parseInt(process.env.STATS_TTL || '10', 10);
 const LOG_DIR     = process.env.LOG_DIR || '/app/logs';
@@ -15,9 +15,19 @@ const startTime   = Date.now();
 let requestCount  = 0;
 
 // ── PostgreSQL ────────────────────────────────────────────────────────────────
+function readSecret(name) {
+  try { return fs.readFileSync(`/run/secrets/${name}`, 'utf8').trim(); }
+  catch { return null; }
+}
+
+const dbUser     = readSecret('db_user')     || 'product';
+const dbPassword = readSecret('db_password') || 'product123';
+const dbHost     = process.env.POSTGRES_HOST || 'postgres';
+const dbName     = process.env.POSTGRES_DB   || 'products';
+
 const pgPool = new Pool({
   connectionString: process.env.DATABASE_URL ||
-    'postgresql://product:product123@postgres:5432/products',
+    `postgresql://${dbUser}:${dbPassword}@${dbHost}:5432/${dbName}`,
 });
 
 async function ensureSchema() {

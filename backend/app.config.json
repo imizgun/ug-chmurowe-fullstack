@@ -1,0 +1,7 @@
+{
+  "rateLimitRpm": 100,
+  "requestTimeoutMs": 5000,
+  "maxPageSize": 50,
+  "instanceName": "product-backend",
+  "logLevel": "info"
+}
