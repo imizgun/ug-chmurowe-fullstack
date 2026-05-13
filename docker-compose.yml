@@ -3,7 +3,7 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
       POSTGRES_USER_FILE: /run/secrets/db_user
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
     secrets:
@@ -36,12 +36,18 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: backend:${APP_VERSION:-latest}
     environment:
-      BACKEND_PORT: ${BACKEND_PORT_1}
-      POSTGRES_DB: ${POSTGRES_DB}
+      BACKEND_PORT: ${BACKEND_PORT_1:-3000}
+      POSTGRES_DB: ${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
       POSTGRES_HOST: postgres
-      REDIS_URL: ${REDIS_URL}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       INSTANCE_ID: backend_1
+    env_file:
+      - path: .env.common
+        required: true
+      - path: .env.local
+        required: false
     secrets:
       - db_user
       - db_password
@@ -62,12 +68,18 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: backend:${APP_VERSION:-latest}
     environment:
-      BACKEND_PORT: ${BACKEND_PORT_2}
-      POSTGRES_DB: ${POSTGRES_DB}
+      BACKEND_PORT: ${BACKEND_PORT_2:-3001}
+      POSTGRES_DB: ${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
       POSTGRES_HOST: postgres
-      REDIS_URL: ${REDIS_URL}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       INSTANCE_ID: backend_2
+    env_file:
+      - path: .env.common
+        required: true
+      - path: .env.local
+        required: false
     secrets:
       - db_user
       - db_password
@@ -88,10 +100,16 @@ services:
     build:
       context: ./worker
       dockerfile: Dockerfile
+    image: worker:${APP_VERSION:-latest}
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB:?Ustaw POSTGRES_DB w pliku .env}
       POSTGRES_HOST: postgres
-      REDIS_URL: ${REDIS_URL}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+    env_file:
+      - path: .env.common
+        required: true
+      - path: .env.local
+        required: false
     secrets:
       - db_user
       - db_password
@@ -103,11 +121,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-        
+
   nginx:
     image: nginx:1.25-alpine
-    ports:
-      - "80:80"
     configs:
       - source: nginx_conf
         target: /etc/nginx/nginx.conf
@@ -123,7 +139,33 @@ services:
       - "8080:8080"
     networks:
       - db-net
-    
+    profiles:
+      - debug
+
+  pgadmin:
+    image: dpage/pgadmin4
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    networks:
+      - db-net
+    profiles:
+      - debug
+
+  db-migrator:
+    image: alpine
+    command: sh -c "echo 'Running migrations...' && sleep 2 && echo 'Migrations complete.'"
+    networks:
+      - db-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    profiles:
+      - migrate
+
 volumes:
   postgres-data:
   redis-data:

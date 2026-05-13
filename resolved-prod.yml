@@ -1,0 +1,231 @@
+name: ug-chmurowe-fullstack
+services:
+  backend_1:
+    build:
+      context: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/backend
+      dockerfile: Dockerfile
+    configs:
+      - source: app_config
+        target: /app/app.config.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          cpus: 0.5
+          memory: "268435456"
+    environment:
+      BACKEND_PORT: "3000"
+      CACHE_TTL: "10"
+      INSTANCE_ID: backend_1
+      LOG_LEVEL: info
+      NODE_ENV: production
+      POSTGRES_DB: products
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379
+    image: backend:latest
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+      db-net: null
+      proxy-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+  backend_2:
+    build:
+      context: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/backend
+      dockerfile: Dockerfile
+    configs:
+      - source: app_config
+        target: /app/app.config.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          cpus: 0.5
+          memory: "268435456"
+    environment:
+      BACKEND_PORT: "3001"
+      CACHE_TTL: "10"
+      INSTANCE_ID: backend_2
+      LOG_LEVEL: info
+      NODE_ENV: production
+      POSTGRES_DB: products
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379
+    image: backend:latest
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+      db-net: null
+      proxy-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+  nginx:
+    configs:
+      - source: nginx_conf
+        target: /etc/nginx/nginx.conf
+    depends_on:
+      backend_1:
+        condition: service_started
+        required: true
+      backend_2:
+        condition: service_started
+        required: true
+    image: nginx:1.25-alpine
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      proxy-net: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "80"
+        protocol: tcp
+  postgres:
+    environment:
+      POSTGRES_DB: products
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER_FILE: /run/secrets/db_user
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $$(cat /run/secrets/db_user)
+      timeout: 5s
+      interval: 10s
+      retries: 5
+    image: postgres:16-alpine
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      db-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: volume
+        source: postgres-data
+        target: /var/lib/postgresql/data
+        volume: {}
+  redis:
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      timeout: 5s
+      interval: 10s
+      retries: 5
+    image: redis:7-alpine
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+    volumes:
+      - type: volume
+        source: redis-data
+        target: /data
+        volume: {}
+  worker:
+    build:
+      context: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/worker
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    deploy:
+      resources:
+        limits:
+          cpus: 0.25
+          memory: "134217728"
+    environment:
+      CACHE_TTL: "10"
+      LOG_LEVEL: info
+      NODE_ENV: production
+      POSTGRES_DB: products
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379
+    image: worker:latest
+    logging:
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: 10m
+    networks:
+      app-net: null
+      db-net: null
+    secrets:
+      - source: db_user
+        target: /run/secrets/db_user
+      - source: db_password
+        target: /run/secrets/db_password
+networks:
+  app-net:
+    name: ug-chmurowe-fullstack_app-net
+  db-net:
+    name: ug-chmurowe-fullstack_db-net
+  proxy-net:
+    name: ug-chmurowe-fullstack_proxy-net
+volumes:
+  postgres-data:
+    name: ug-chmurowe-fullstack_postgres-data
+  redis-data:
+    name: ug-chmurowe-fullstack_redis-data
+secrets:
+  db_password:
+    name: ug-chmurowe-fullstack_db_password
+    file: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/secrets/db_password.txt
+  db_user:
+    name: ug-chmurowe-fullstack_db_user
+    file: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/secrets/db_user.txt
+configs:
+  app_config:
+    name: ug-chmurowe-fullstack_app_config
+    file: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/backend/app.config.json
+  nginx_conf:
+    name: ug-chmurowe-fullstack_nginx_conf
+    file: /home/mikhail/Рабочий стол/ug/chmurowe/ug-chmurowe-fullstack/nginx-proxy/nginx.conf
